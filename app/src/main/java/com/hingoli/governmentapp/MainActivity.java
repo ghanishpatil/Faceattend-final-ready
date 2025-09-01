@@ -1,4 +1,4 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.os.Bundle;
 

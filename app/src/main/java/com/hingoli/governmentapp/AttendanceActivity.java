@@ -1,8 +1,7 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.content.Intent;
 import android.os.Bundle;
-import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -145,7 +144,7 @@ public class AttendanceActivity extends AppCompatActivity {
     
     private void launchFaceDetection(String type) {
         Intent intent = new Intent(this, FaceDetectionActivity.class);
-        intent.putExtra("attendance_type", type);
+        intent.putExtra("attendance_type", type.toLowerCase());
         intent.putExtra("location_id", locationId);
         intent.putExtra("location_name", locationName);
         faceDetectionLauncher.launch(intent);
@@ -159,7 +158,7 @@ public class AttendanceActivity extends AppCompatActivity {
         Map<String, Object> attendanceRecord = new HashMap<>();
         attendanceRecord.put("userId", user.getUid());
         attendanceRecord.put("userEmail", user.getEmail());
-        attendanceRecord.put("type", type);
+        attendanceRecord.put("type", type.toLowerCase());
         attendanceRecord.put("timestamp", new Date());
         attendanceRecord.put("locationId", locationId);
         attendanceRecord.put("locationName", locationName);
@@ -168,7 +167,8 @@ public class AttendanceActivity extends AppCompatActivity {
         db.collection("attendance")
             .add(attendanceRecord)
             .addOnSuccessListener(documentReference -> {
-                Toast.makeText(this, type + " successful", Toast.LENGTH_SHORT).show();
+                String capitalizedType = type.substring(0, 1).toUpperCase() + type.substring(1);
+                Toast.makeText(this, capitalizedType + " successful", Toast.LENGTH_SHORT).show();
             })
             .addOnFailureListener(e -> {
                 Toast.makeText(this, "Failed to record " + type + ". Please try again.", Toast.LENGTH_SHORT).show();

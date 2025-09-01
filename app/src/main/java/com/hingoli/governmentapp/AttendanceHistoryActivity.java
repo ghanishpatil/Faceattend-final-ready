@@ -1,5 +1,6 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
+import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -94,7 +95,7 @@ public class AttendanceHistoryActivity extends AppCompatActivity {
         thisMonthCount = findViewById(R.id.thisMonthCount);
         last7DaysCount = findViewById(R.id.last7DaysCount);
         todayCount = findViewById(R.id.todayCount);
-    }
+    } 
     
     private void setupTabs() {
         tabLayout.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
@@ -596,20 +597,25 @@ public class AttendanceHistoryActivity extends AppCompatActivity {
             }
             
             // Set type with appropriate styling
-            String formattedType = record.type.substring(0, 1).toUpperCase() + record.type.substring(1);
+            String type = record.type.toLowerCase();
+            String formattedType = type.substring(0, 1).toUpperCase() + type.substring(1);
             holder.typeText.setText(formattedType);
             
             // Set type color and indicator based on check in or check out
             View typeIndicator = holder.itemView.findViewById(R.id.typeIndicator);
-            int greenColor = getResources().getColor(android.R.color.holo_green_dark);
-            int blueColor = getResources().getColor(android.R.color.holo_blue_dark);
+            int checkInColor = getResources().getColor(R.color.checkin_color);
+            int checkOutColor = getResources().getColor(R.color.checkout_color);
             
-            if (record.type.toLowerCase().contains("check in")) {
-                holder.typeText.setBackgroundColor(greenColor);
-                typeIndicator.setBackgroundColor(greenColor);
-            } else if (record.type.toLowerCase().contains("check out")) {
-                holder.typeText.setBackgroundColor(blueColor);
-                typeIndicator.setBackgroundColor(blueColor);
+            // Set consistent font size and style for type badge
+            holder.typeText.setTextSize(14);
+            holder.typeText.setTypeface(null, Typeface.BOLD);
+            
+            if (type.contains("check in") || type.contains("checkin")) {
+                holder.typeText.setBackgroundColor(checkInColor);
+                typeIndicator.setBackgroundColor(checkInColor);
+            } else if (type.contains("check out") || type.contains("checkout")) {
+                holder.typeText.setBackgroundColor(checkOutColor);
+                typeIndicator.setBackgroundColor(checkOutColor);
             }
             
             // Set location

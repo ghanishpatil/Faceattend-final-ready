@@ -1,13 +1,11 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
-import android.view.animation.Animation;
 import android.view.animation.AnimationUtils;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -16,7 +14,6 @@ import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
-import androidx.cardview.widget.CardView;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.firebase.auth.FirebaseAuth;
@@ -34,7 +31,6 @@ import java.util.Map;
 
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
-import android.content.res.ColorStateList;
 import android.view.animation.OvershootInterpolator;
 
 import java.util.AbstractMap;
@@ -60,6 +56,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
     
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        try {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_admin_dashboard);
         
@@ -71,6 +68,38 @@ public class AdminDashboardActivity extends AppCompatActivity {
         db = FirebaseFirestore.getInstance();
         
         // Initialize views
+            initializeViews();
+            
+            // Initialize selectedTab to usersTab
+            selectedTab = usersTab;
+            
+            // Set up welcome message with time-based greeting
+            setupWelcomeMessage();
+            
+            // Set up date display
+            setupDateDisplay();
+            
+            // Set up tab navigation
+            setupTabNavigation();
+            
+            // Set up button click listeners
+            setupButtonListeners();
+            
+            // Set up FAB and animations
+            setupFab();
+        } catch (Exception e) {
+            Log.e("AdminDashboard", "Error initializing dashboard", e);
+            Toast.makeText(this, "Error initializing dashboard: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            
+            // Fallback to login if initialization fails
+            FirebaseAuth.getInstance().signOut();
+            Intent intent = new Intent(this, LoginActivity.class);
+            startActivity(intent);
+            finish();
+        }
+    }
+    
+    private void initializeViews() {
         welcomeText = findViewById(R.id.welcomeText);
         dateText = findViewById(R.id.dateText);
         usersTab = findViewById(R.id.usersTab);
@@ -79,30 +108,27 @@ public class AdminDashboardActivity extends AppCompatActivity {
         sectionTitleText = findViewById(R.id.sectionTitleText);
         userListContainer = findViewById(R.id.userListContainer);
         fabAddUser = findViewById(R.id.fabAddUser);
+    }
         
-        // Initialize selectedTab to usersTab
-        selectedTab = usersTab;
-        
+    private void setupButtonListeners() {
         ImageView refreshButton = findViewById(R.id.refreshButton);
         ImageView logoutButton = findViewById(R.id.logoutButton);
         
-        // Set up welcome message with time-based greeting
-        setupWelcomeMessage();
-        
-        // Set up date display
-        setupDateDisplay();
-        
-        // Set up tab navigation
-        setupTabNavigation();
-        
-        // Set up button click listeners
+        if (refreshButton != null) {
         refreshButton.setOnClickListener(v -> refreshData());
+        }
+        
+        if (logoutButton != null) {
         logoutButton.setOnClickListener(v -> logout());
+        }
         
         // Set FAB click listener
         updateFabAction();
+    }
         
+    private void setupFab() {
         // Add entrance animation for FAB
+        if (fabAddUser != null) {
         fabAddUser.setScaleX(0);
         fabAddUser.setScaleY(0);
         fabAddUser.setAlpha(0f);
@@ -118,6 +144,7 @@ public class AdminDashboardActivity extends AppCompatActivity {
             animSet.setInterpolator(new OvershootInterpolator());
             animSet.start();
         });
+        }
     }
     
     @Override

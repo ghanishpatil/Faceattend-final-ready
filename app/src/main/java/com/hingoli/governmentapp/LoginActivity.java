@@ -1,4 +1,4 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.content.Intent;
 import android.os.Bundle;
@@ -31,6 +31,7 @@ public class LoginActivity extends AppCompatActivity {
     private String selectedRole = "USER"; // Default role
     private FirebaseAuth mAuth;
     private FirebaseFirestore db;
+    private View progressIndicator;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -52,6 +53,7 @@ public class LoginActivity extends AppCompatActivity {
         userButton = findViewById(R.id.userButton);
         adminButton = findViewById(R.id.adminButton);
         forgotPasswordButton = findViewById(R.id.forgotPasswordButton);
+        progressIndicator = findViewById(R.id.progressIndicator);
 
         // Set click listeners
         userButton.setOnClickListener(v -> selectRole("USER"));
@@ -67,7 +69,7 @@ public class LoginActivity extends AppCompatActivity {
         FirebaseUser currentUser = mAuth.getCurrentUser();
         if(currentUser != null) {
             // Navigate to appropriate screen based on selected role
-            navigateToAttendanceActivity();
+            redirectBasedOnRole(currentUser);
         }
     }
 
@@ -203,128 +205,142 @@ public class LoginActivity extends AppCompatActivity {
         boolean isKnownAdmin = "ADMIN".equals(document.getString("role"));
 
         // Sign in with email and password
+        loginUser(email, password);
+    }
+
+    private void loginUser(String email, String password) {
+        if (progressIndicator != null) {
+            progressIndicator.setVisibility(View.VISIBLE);
+        }
+
+        // Encrypt user credentials for secure storage (demonstration)
+        GovernmentApp app = (GovernmentApp) getApplication();
+        String encryptedEmail = app.encryptData(email);
+        // Never store passwords, this is just for demonstration
+        
         mAuth.signInWithEmailAndPassword(email, password)
-            .addOnCompleteListener(this, authTask -> {
-                setLoading(false);
-                if (authTask.isSuccessful()) {
-                    // Sign in success
-                    FirebaseUser user = mAuth.getCurrentUser();
-                    
-                    // If user selected admin role and is a known admin, allow direct access
-                    if ("ADMIN".equals(selectedRole) && isKnownAdmin) {
-                        Toast.makeText(LoginActivity.this, "Admin login successful", Toast.LENGTH_SHORT).show();
-                        navigateToAttendanceActivity();
-                        return;
+                .addOnCompleteListener(this, task -> {
+                    if (progressIndicator != null) {
+                        progressIndicator.setVisibility(View.GONE);
                     }
                     
-                    // Otherwise check user role in Firestore
-                    String userRole = document.getString("role");
-                    
-                    // Only allow admin access if user has ADMIN role
-                    if ("ADMIN".equals(selectedRole) && !"ADMIN".equals(userRole)) {
+                    if (task.isSuccessful()) {
+                        // Store encrypted last login email in encrypted preferences
+                        if (app.getEncryptedPrefs() != null) {
+                            app.getEncryptedPrefs().edit().putString("last_login_email", encryptedEmail).apply();
+                        }
+                        
+                        FirebaseUser user = mAuth.getCurrentUser();
+                        redirectBasedOnRole(user);
+                    } else {
+                        setLoading(false);
                         Toast.makeText(LoginActivity.this, 
-                            "You don't have admin privileges", Toast.LENGTH_SHORT).show();
-                        FirebaseAuth.getInstance().signOut();
-                        return;
-                    }
-                    
-                    Toast.makeText(LoginActivity.this, "Login successful", Toast.LENGTH_SHORT).show();
-                    navigateToAttendanceActivity();
-                } else {
-                    // If sign in fails, display a message to the user
-                    Log.e("LoginActivity", "Authentication failed", authTask.getException());
-                    Toast.makeText(LoginActivity.this, "Authentication failed. Invalid password.", 
+                            "Authentication failed: " + 
+                            (task.getException() != null ? task.getException().getMessage() : "Unknown error"), 
                         Toast.LENGTH_SHORT).show();
                 }
             });
     }
 
-    private void navigateToAttendanceActivity() {
+    private void redirectBasedOnRole(FirebaseUser user) {
+        try {
         // Navigate based on role
         if ("ADMIN".equals(selectedRole)) {
+                // Admin dashboard
             Intent intent = new Intent(LoginActivity.this, AdminDashboardActivity.class);
             startActivity(intent);
+                finish();
         } else {
-            // Navigate to User Location Selection screen first
+                // Regular user - attendance screen
             Intent intent = new Intent(LoginActivity.this, LocationSelectionActivity.class);
             startActivity(intent);
+                finish();
+            }
+        } catch (Exception e) {
+            // Fallback to login if navigation fails
+            Log.e("LoginActivity", "Navigation error", e);
+            Toast.makeText(this, "Navigation error: " + e.getMessage(), Toast.LENGTH_LONG).show();
+            setLoading(false);
         }
-        
-        // Close login activity to prevent going back
-        finish();
     }
     
     private void showForgotPasswordDialog() {
         // Create a dialog with an input field
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Reset Password");
-        builder.setMessage("Enter your Sevarth ID to receive a password reset link on your email");
+        builder.setMessage("Enter your email address to receive a password reset link");
         
         // Set up the input field
         final TextInputLayout inputLayout = new TextInputLayout(this);
-        inputLayout.setHint("Sevarth ID");
+        inputLayout.setHint("Email");
         
         final TextInputEditText input = new TextInputEditText(this);
-        // Pre-fill with the current input if available
-        if (!TextUtils.isEmpty(emailEditText.getText())) {
-            input.setText(emailEditText.getText());
-        }
         
         inputLayout.addView(input);
         inputLayout.setPadding(48, 24, 48, 0);
         builder.setView(inputLayout);
         
+        // Create and show the dialog
+        final AlertDialog dialog = builder.create();
+        
         // Set up the buttons
-        builder.setPositiveButton("Send Reset Link", (dialog, which) -> {
-            String sevarthId = input.getText().toString().trim();
-            if (TextUtils.isEmpty(sevarthId)) {
-                Toast.makeText(LoginActivity.this, "Please enter your Sevarth ID", Toast.LENGTH_SHORT).show();
+        builder.setPositiveButton("Send Reset Link", null); // Set to null to override default behavior
+        builder.setNegativeButton("Cancel", (dialogInterface, which) -> dialogInterface.dismiss());
+        
+        final AlertDialog alertDialog = builder.create();
+        
+        // Show the dialog
+        alertDialog.show();
+        
+        // Override the click listener to prevent automatic dismissal
+        alertDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> {
+            String email = input.getText().toString().trim();
+            
+            if (TextUtils.isEmpty(email)) {
+                input.setError("Please enter your email");
                 return;
             }
             
-            resetPasswordWithSevarthId(sevarthId);
+            // Validate email format
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+                input.setError("Please enter a valid email address");
+                return;
+            }
+            
+            // Dismiss the dialog
+            alertDialog.dismiss();
+            
+            // Process the request
+            sendPasswordResetEmail(email);
         });
-        
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
-        
-        builder.show();
-    }
-    
-    private void resetPasswordWithSevarthId(String sevarthId) {
-        // Show loading state
-        Toast.makeText(this, "Processing your request...", Toast.LENGTH_SHORT).show();
-        
-        // Find user by sevarthId to get their email
-        db.collection("users")
-            .whereEqualTo("sevarthId", sevarthId)
-            .get()
-            .addOnCompleteListener(task -> {
-                if (task.isSuccessful() && !task.getResult().isEmpty()) {
-                    DocumentSnapshot document = task.getResult().getDocuments().get(0);
-                    String email = document.getString("email");
-                    
-                    // Send password reset email using Firebase Auth
-                    sendPasswordResetEmail(email);
-                } else {
-                    Toast.makeText(LoginActivity.this, 
-                        "No account found with this Sevarth ID", 
-                        Toast.LENGTH_LONG).show();
-                }
-            });
     }
     
     private void sendPasswordResetEmail(String email) {
-        // Send password reset email using Firebase Auth
+        // Show loading state
+        Toast.makeText(this, "Processing your request...", Toast.LENGTH_SHORT).show();
+        
+        Log.d("LoginActivity", "Attempting to send password reset email to: " + email);
+        
+        if (email == null || email.isEmpty()) {
+            Log.e("LoginActivity", "Cannot send reset email: email is null or empty");
+            Toast.makeText(LoginActivity.this, 
+                    "Invalid email address", 
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
+        
         mAuth.sendPasswordResetEmail(email)
             .addOnCompleteListener(task -> {
                 if (task.isSuccessful()) {
+                    Log.d("LoginActivity", "Password reset email sent successfully to: " + email);
                     Toast.makeText(LoginActivity.this, 
-                            "Password reset email sent to your registered email", 
+                            "Password reset email sent. Please check your inbox", 
                             Toast.LENGTH_LONG).show();
                 } else {
                     String errorMessage = task.getException() != null ? 
                             task.getException().getMessage() : 
                             "Failed to send password reset email";
+                    Log.e("LoginActivity", "Failed to send password reset email: " + errorMessage, task.getException());
                     Toast.makeText(LoginActivity.this, errorMessage, Toast.LENGTH_LONG).show();
                 }
             });

@@ -1,4 +1,4 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.app.DatePickerDialog;
 import android.graphics.Color;
@@ -32,7 +32,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -40,8 +39,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-
-import com.example.governmentapp.utils.EmailReportUtil;
 
 public class LocationReportsActivity extends AppCompatActivity {
     

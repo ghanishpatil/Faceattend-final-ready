@@ -1,4 +1,4 @@
-package com.example.governmentapp.utils;
+package com.hingoli.governmentapp.utils;
 
 import android.content.Context;
 import android.content.Intent;
@@ -7,8 +7,6 @@ import android.os.Environment;
 import android.util.Log;
 import android.widget.Toast;
 
-import com.google.firebase.firestore.DocumentSnapshot;
-import com.google.firebase.firestore.QuerySnapshot;
 import com.google.firebase.Timestamp;
 
 import java.io.File;

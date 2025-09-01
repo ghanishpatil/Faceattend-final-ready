@@ -1,4 +1,4 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.Manifest;
 import android.content.Intent;
@@ -8,7 +8,6 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
-import android.media.ExifInterface;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.View;
@@ -44,17 +43,12 @@ import com.google.mlkit.vision.face.FaceDetectorOptions;
 import com.google.mlkit.vision.face.FaceLandmark;
 
 import java.io.File;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -148,10 +142,11 @@ public class FaceDetectionActivity extends AppCompatActivity {
         progressIndicator = findViewById(R.id.progressIndicator);
         
         // Get attendance type from intent
-        attendanceType = getIntent().getStringExtra("type");
+        attendanceType = getIntent().getStringExtra("attendance_type");
         if (attendanceType == null) {
-            attendanceType = "CHECK_IN"; // Default value
+            attendanceType = "check in"; // Default value
         }
+        attendanceType = attendanceType.toLowerCase(); // Normalize the type
     }
 
     private void initializeFirebase() {
@@ -806,7 +801,7 @@ public class FaceDetectionActivity extends AppCompatActivity {
 
         // Create attendance record
         Map<String, Object> attendance = new HashMap<>();
-        attendance.put("userId", userId); // This must match what AttendanceHistoryActivity looks for
+        attendance.put("userId", userId);
         attendance.put("date", date);
         attendance.put("time", time);
         attendance.put("type", attendanceType);

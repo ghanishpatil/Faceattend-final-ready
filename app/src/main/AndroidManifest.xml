@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
-    package="com.example.governmentapp">
+    package="com.hingoli.governmentapp">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -15,8 +15,8 @@
     <uses-feature android:name="android.hardware.location.gps" android:required="true" />
 
     <application
-        android:name=".GovernmentApp"
-        android:allowBackup="true"
+        android:name="com.hingoli.governmentapp.GovernmentApp"
+        android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="@mipmap/ic_launcher"
@@ -24,6 +24,8 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.GovernmentApp"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="31">
         
         <!-- File Provider for Camera -->
@@ -39,7 +41,7 @@
         
         <!-- Splash Screen Activity -->
         <activity
-            android:name=".SplashActivity"
+            android:name="com.hingoli.governmentapp.SplashActivity"
             android:exported="true"
             android:theme="@style/SplashTheme">
             <intent-filter>
@@ -49,62 +51,67 @@
         </activity>
         
         <activity
-            android:name=".LoginActivity"
+            android:name="com.hingoli.governmentapp.LoginActivity"
             android:exported="true">
             <!-- Removed intent filter from here -->
         </activity>
         
         <activity
-            android:name=".AttendanceActivity"
+            android:name="com.hingoli.governmentapp.AttendanceActivity"
             android:exported="false" />
             
         <activity
-            android:name=".LocationSelectionActivity"
+            android:name="com.hingoli.governmentapp.LocationSelectionActivity"
             android:exported="false" />
             
         <activity
-            android:name=".FaceDetectionActivity"
+            android:name="com.hingoli.governmentapp.FaceDetectionActivity"
             android:exported="false" />
             
         <activity
-            android:name=".AttendanceHistoryActivity"
+            android:name="com.hingoli.governmentapp.AttendanceHistoryActivity"
             android:exported="false" />
             
         <activity
-            android:name=".AdminDashboardActivity"
+            android:name="com.hingoli.governmentapp.AdminDashboardActivity"
             android:exported="false" />
             
         <activity
-            android:name=".AddUserActivity"
+            android:name="com.hingoli.governmentapp.AddUserActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
             
         <activity
-            android:name=".AddLocationActivity"
+            android:name="com.hingoli.governmentapp.AddLocationActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
             
         <activity
-            android:name=".EditLocationActivity"
+            android:name="com.hingoli.governmentapp.EditLocationActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
             
         <activity
-            android:name=".EditUserActivity"
+            android:name="com.hingoli.governmentapp.EditUserActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
             
         <!-- Report Activities -->
         <activity
-            android:name=".UserReportsActivity"
+            android:name="com.hingoli.governmentapp.UserReportsActivity"
             android:exported="false" />
             
         <activity
-            android:name=".DailyReportsActivity"
+            android:name="com.hingoli.governmentapp.DailyReportsActivity"
             android:exported="false" />
             
         <activity
-            android:name=".LocationReportsActivity"
+            android:name="com.hingoli.governmentapp.LocationReportsActivity"
+            android:exported="false" />
+            
+        <!-- MainActivity (used by some internal redirects) -->
+        <activity
+            android:name="com.hingoli.governmentapp.MainActivity"
             android:exported="false" />
     </application>
 

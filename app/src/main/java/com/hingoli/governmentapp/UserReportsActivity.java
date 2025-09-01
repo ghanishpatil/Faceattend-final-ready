@@ -1,4 +1,4 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.app.DatePickerDialog;
 import android.graphics.Color;
@@ -39,7 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-import com.example.governmentapp.utils.EmailReportUtil;
+import com.hingoli.governmentapp.utils.EmailReportUtil;
 
 public class UserReportsActivity extends AppCompatActivity {
     
@@ -158,7 +158,7 @@ public class UserReportsActivity extends AppCompatActivity {
                     emailReports.add(emailRecord);
                 }
                 
-                String userName = selectedUserEmail != null ? selectedUserEmail.split("@")[0] : "All";
+                String userName = selectedUserEmail.split("@")[0];
                 SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
                 String startDateStr = sdf.format(startDate.getTime());
                 String endDateStr = sdf.format(endDate.getTime());
@@ -208,12 +208,6 @@ public class UserReportsActivity extends AppCompatActivity {
     
     private void loadUsers() {
         userList = new ArrayList<>();
-        
-        // Add "All Users" option
-        UserModel allUsers = new UserModel();
-        allUsers.setName("All Users");
-        allUsers.setEmail("");
-        userList.add(allUsers);
         
         // Get all users
         db.collection("users")
@@ -416,7 +410,7 @@ public class UserReportsActivity extends AppCompatActivity {
                             record.put("date", dateStr);
                             record.put("time", timeStr);
                             record.put("userEmail", selectedUserEmail);
-                            record.put("userName", selectedUserEmail != null ? selectedUserEmail.split("@")[0] : "All");
+                            record.put("userName", selectedUserEmail.split("@")[0]);
                             record.put("type", typeStr != null ? typeStr : "Check in");
                             record.put("location", locationStr);
                             record.put("status", "Completed");

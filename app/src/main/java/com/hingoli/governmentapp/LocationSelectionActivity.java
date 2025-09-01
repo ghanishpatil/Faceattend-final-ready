@@ -1,10 +1,11 @@
-package com.example.governmentapp;
+package com.hingoli.governmentapp;
 
 import android.Manifest;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.location.Location;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,6 +16,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -22,7 +24,11 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
+import com.google.android.gms.location.LocationCallback;
+import com.google.android.gms.location.LocationRequest;
+import com.google.android.gms.location.LocationResult;
 import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
 import com.google.firebase.firestore.DocumentSnapshot;
@@ -37,6 +43,7 @@ public class LocationSelectionActivity extends AppCompatActivity {
 
     private static final String TAG = "LocationSelection";
     private static final int LOCATION_PERMISSION_REQUEST_CODE = 1001;
+    private static final int LOCATION_SETTINGS_REQUEST_CODE = 1002;
 
     // UI Elements
     private TextView userNameText;
@@ -53,11 +60,15 @@ public class LocationSelectionActivity extends AppCompatActivity {
 
     // Location
     private FusedLocationProviderClient fusedLocationClient;
+    private LocationCallback locationCallback;
     private Location currentLocation;
+    private LocationRequest locationRequest;
+    private boolean isLocationUpdatesStarted = false;
 
     // Data
     private List<LocationModel> userLocations = new ArrayList<>();
     private LocationAdapter locationAdapter;
+    private Map<String, LocationModel> locationCache = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -71,7 +82,6 @@ public class LocationSelectionActivity extends AppCompatActivity {
 
         // Check if user is logged in
         if (currentUser == null) {
-            // Redirect to login
             startActivity(new Intent(this, LoginActivity.class));
             finish();
             return;
@@ -80,7 +90,7 @@ public class LocationSelectionActivity extends AppCompatActivity {
         userId = currentUser.getUid();
 
         // Initialize location services
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
+        initializeLocationServices();
 
         // Initialize UI
         initializeUI();
@@ -90,9 +100,88 @@ public class LocationSelectionActivity extends AppCompatActivity {
 
         // Load user data
         loadUserData();
+    }
 
-        // Check location permission
-        checkLocationPermission();
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (checkLocationPermission()) {
+            startLocationUpdates();
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopLocationUpdates();
+    }
+
+    private void initializeLocationServices() {
+        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this);
+        
+        // Create location request
+        locationRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10000)
+                .setMinUpdateIntervalMillis(5000)
+                .build();
+
+        // Initialize location callback
+        locationCallback = new LocationCallback() {
+            @Override
+            public void onLocationResult(@NonNull LocationResult locationResult) {
+                if (locationResult.getLastLocation() != null) {
+                    currentLocation = locationResult.getLastLocation();
+                    updateLocationsWithDistance();
+                }
+            }
+        };
+    }
+
+    private void startLocationUpdates() {
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) 
+                != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+
+        fusedLocationClient.requestLocationUpdates(locationRequest, locationCallback, null)
+                .addOnSuccessListener(unused -> {
+                    isLocationUpdatesStarted = true;
+                    Log.d(TAG, "Location updates started");
+                })
+                .addOnFailureListener(e -> {
+                    Log.e(TAG, "Failed to start location updates", e);
+                    checkLocationSettings();
+                });
+    }
+
+    private void stopLocationUpdates() {
+        if (isLocationUpdatesStarted) {
+            fusedLocationClient.removeLocationUpdates(locationCallback)
+                    .addOnCompleteListener(task -> {
+                        isLocationUpdatesStarted = false;
+                        Log.d(TAG, "Location updates stopped");
+                    });
+        }
+    }
+
+    private void checkLocationSettings() {
+        // Check if location is enabled
+        android.location.LocationManager locationManager = 
+                (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+        
+        if (!locationManager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {
+            // Show dialog to enable location
+            new AlertDialog.Builder(this)
+                    .setTitle("Enable Location")
+                    .setMessage("Location services are disabled. Please enable them to use this app.")
+                    .setPositiveButton("Settings", (dialog, which) -> {
+                        Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+                        startActivityForResult(intent, LOCATION_SETTINGS_REQUEST_CODE);
+                    })
+                    .setNegativeButton("Cancel", (dialog, which) -> 
+                            Toast.makeText(this, "Location is required to check attendance", 
+                                    Toast.LENGTH_LONG).show())
+                    .show();
+        }
     }
 
     private void initializeUI() {
@@ -151,238 +240,116 @@ public class LocationSelectionActivity extends AppCompatActivity {
         List<String> locationIds = new ArrayList<>();
         Object locationIdsObj = userDocument.get("locationIds");
         
-        Log.d(TAG, "Loading user locations. User ID: " + userId);
-        
         if (locationIdsObj instanceof List) {
             List<?> tempList = (List<?>) locationIdsObj;
             for (Object obj : tempList) {
                 if (obj != null && !obj.toString().isEmpty()) {
-                locationIds.add(obj.toString());
-                    Log.d(TAG, "Found location ID: " + obj.toString());
+                    locationIds.add(obj.toString());
                 }
             }
-        } else {
-            Log.w(TAG, "locationIds is not a List or is null. Type: " + 
-                (locationIdsObj != null ? locationIdsObj.getClass().getName() : "null"));
         }
 
         if (locationIds.isEmpty()) {
-            Log.w(TAG, "No location IDs found for user. Checking legacy 'locations' field");
-            
-            // Check for legacy 'location' field which might store location names instead of IDs
-            Object locationsObj = userDocument.get("locations");
-            if (locationsObj instanceof List && !((List<?>) locationsObj).isEmpty()) {
-                List<?> locationNames = (List<?>) locationsObj;
-                Log.d(TAG, "Found " + locationNames.size() + " location names, will attempt to resolve IDs");
-                
-                // Query all locations
-                db.collection("locations")
-                    .get()
-                    .addOnSuccessListener(queryDocumentSnapshots -> {
-                        Map<String, LocationModel> locationsMap = new HashMap<>();
-                        
-                        for (DocumentSnapshot locationDoc : queryDocumentSnapshots.getDocuments()) {
-                            String officeName = locationDoc.getString("officeName");
-                            
-                            // If this location name matches any in our list
-                            if (officeName != null && locationNames.contains(officeName)) {
-                                String locationId = locationDoc.getId();
-                                String taluka = locationDoc.getString("taluka");
-                                Double latitude = locationDoc.getDouble("latitude");
-                                Double longitude = locationDoc.getDouble("longitude");
-                                
-                                // Get radius, handling different types
-                                int radius = 100; // Default
-                                Object radiusObj = locationDoc.get("radius");
-                                if (radiusObj instanceof Long) {
-                                    radius = ((Long) radiusObj).intValue();
-                                } else if (radiusObj instanceof Integer) {
-                                    radius = (Integer) radiusObj;
-                                } else if (radiusObj instanceof Double) {
-                                    radius = ((Double) radiusObj).intValue();
-                                }
-                                
-                                if (latitude != null && longitude != null) {
-                                    // Create location model
-                                    LocationModel location = new LocationModel(
-                                            locationId,
-                                            officeName,
-                                            taluka != null ? taluka : "",
-                                            latitude,
-                                            longitude,
-                                            radius
-                                    );
-                                    
-                                    locationsMap.put(locationId, location);
-                                    Log.d(TAG, "Matched location by name: " + officeName);
-                                }
-                            }
-                        }
-                        
-                        if (!locationsMap.isEmpty()) {
-                            userLocations = new ArrayList<>(locationsMap.values());
-                            locationAdapter.updateLocations(userLocations);
-                            
-                            if (currentLocation != null) {
-                                updateLocationsWithDistance();
-                            }
-                            
-                            showLocationList();
-                        } else {
-                            Log.e(TAG, "No matching locations found by name");
-                            showEmptyState();
-                        }
-                    })
-                    .addOnFailureListener(e -> {
-                        Log.e(TAG, "Error loading locations by name", e);
-                        showEmptyState();
-                    });
-                
-                return;
-            }
-            
-            Log.e(TAG, "No locations found for user in any format");
             showEmptyState();
             return;
         }
 
         // Create a map to store location details
         Map<String, LocationModel> locationsMap = new HashMap<>();
-        final int[] processingCount = {0}; // Counter for processed location queries
-        final int totalToProcess = locationIds.size();
 
-        // For each location ID, fetch location details
-        for (String locationId : locationIds) {
-            if (locationId == null || locationId.isEmpty()) {
-                processingCount[0]++;
-                if (processingCount[0] >= totalToProcess) {
-                    checkAndShowResults(locationsMap, totalToProcess);
-                }
-                continue;
-            }
-            
-            db.collection("locations").document(locationId)
-                    .get()
-                    .addOnSuccessListener(locationDoc -> {
-                        processingCount[0]++;
+        // Batch get all locations at once
+        db.collection("locations")
+                .whereIn("__name__", locationIds)
+                .get()
+                .addOnSuccessListener(querySnapshot -> {
+                    for (DocumentSnapshot locationDoc : querySnapshot.getDocuments()) {
+                        String locationId = locationDoc.getId();
                         
-                        if (locationDoc.exists()) {
-                            // Extract location data
-                            String officeName = locationDoc.getString("officeName");
-                            String taluka = locationDoc.getString("taluka");
-                            Double latitude = locationDoc.getDouble("latitude");
-                            Double longitude = locationDoc.getDouble("longitude");
-                            
-                            // Get radius, handling different types
-                            int radius = 100; // Default
-                            Object radiusObj = locationDoc.get("radius");
-                            if (radiusObj instanceof Long) {
-                                radius = ((Long) radiusObj).intValue();
-                            } else if (radiusObj instanceof Integer) {
-                                radius = (Integer) radiusObj;
-                            } else if (radiusObj instanceof Double) {
-                                radius = ((Double) radiusObj).intValue();
-                            }
+                        // Check cache first
+                        if (locationCache.containsKey(locationId)) {
+                            locationsMap.put(locationId, locationCache.get(locationId));
+                            continue;
+                        }
 
-                            if (officeName != null && latitude != null && longitude != null) {
-                                // Create location model
-                                LocationModel location = new LocationModel(
-                                        locationId,
-                                        officeName,
-                                        taluka != null ? taluka : "",
-                                        latitude,
-                                        longitude,
-                                        radius
-                                );
-                                
-                                // Add to map
-                                locationsMap.put(locationId, location);
-                                Log.d(TAG, "Added location: " + officeName);
-                            }
-                        } else {
-                            Log.w(TAG, "Location document not found: " + locationId);
-                        }
-                            
-                            // Check if we've processed all locations
-                        if (processingCount[0] >= totalToProcess) {
-                            checkAndShowResults(locationsMap, totalToProcess);
-                        }
-                    })
-                    .addOnFailureListener(e -> {
-                        processingCount[0]++;
-                        Log.e(TAG, "Error loading location: " + locationId, e);
+                        String officeName = locationDoc.getString("officeName");
+                        String taluka = locationDoc.getString("taluka");
+                        Double latitude = locationDoc.getDouble("latitude");
+                        Double longitude = locationDoc.getDouble("longitude");
                         
-                        // Check if we've processed all locations
-                        if (processingCount[0] >= totalToProcess) {
-                            checkAndShowResults(locationsMap, totalToProcess);
+                        int radius = getLocationRadius(locationDoc);
+
+                        if (officeName != null && latitude != null && longitude != null) {
+                            LocationModel location = new LocationModel(
+                                    locationId,
+                                    officeName,
+                                    taluka != null ? taluka : "",
+                                    latitude,
+                                    longitude,
+                                    radius
+                            );
+                            
+                            locationsMap.put(locationId, location);
+                            locationCache.put(locationId, location); // Cache the location
                         }
-                    });
-        }
-    }
-    
-    private void checkAndShowResults(Map<String, LocationModel> locationsMap, int totalProcessed) {
-        Log.d(TAG, "Finished processing " + totalProcessed + " locations, found " + locationsMap.size() + " valid ones");
-        
-        if (locationsMap.isEmpty()) {
-            showEmptyState();
-        } else {
-            userLocations = new ArrayList<>(locationsMap.values());
-            locationAdapter.updateLocations(userLocations);
-            
-            // Update location status for all locations
-            if (currentLocation != null) {
-                updateLocationsWithDistance();
-            }
-            
-            // Show list
-            showLocationList();
-        }
+                    }
+
+                    if (!locationsMap.isEmpty()) {
+                        userLocations = new ArrayList<>(locationsMap.values());
+                        locationAdapter.updateLocations(userLocations);
+                        
+                        if (currentLocation != null) {
+                            updateLocationsWithDistance();
+                        }
+                        
+                        showLocationList();
+                    } else {
+                        showEmptyState();
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    Log.e(TAG, "Error loading locations", e);
+                    showEmptyState();
+                });
     }
 
-    private void checkLocationPermission() {
+    private int getLocationRadius(DocumentSnapshot locationDoc) {
+        int radius = 100; // Default
+        Object radiusObj = locationDoc.get("radius");
+        if (radiusObj instanceof Long) {
+            radius = ((Long) radiusObj).intValue();
+        } else if (radiusObj instanceof Integer) {
+            radius = (Integer) radiusObj;
+        } else if (radiusObj instanceof Double) {
+            radius = ((Double) radiusObj).intValue();
+        }
+        return radius;
+    }
+
+    private boolean checkLocationPermission() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) 
                 != PackageManager.PERMISSION_GRANTED) {
-            // Request location permission
             ActivityCompat.requestPermissions(this, 
                     new String[]{Manifest.permission.ACCESS_FINE_LOCATION},
                     LOCATION_PERMISSION_REQUEST_CODE);
-        } else {
-            // Permission already granted
-            getCurrentLocation();
+            return false;
         }
+        return true;
     }
 
     @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == LOCATION_PERMISSION_REQUEST_CODE) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                // Permission granted
-                getCurrentLocation();
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == LOCATION_SETTINGS_REQUEST_CODE) {
+            // Check if location is now enabled
+            android.location.LocationManager locationManager = 
+                    (android.location.LocationManager) getSystemService(LOCATION_SERVICE);
+            if (locationManager.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)) {
+                startLocationUpdates();
             } else {
-                // Permission denied
-                Toast.makeText(this, "Location permission is required to check if you're in range of your office", 
+                Toast.makeText(this, "Location is required to check attendance", 
                         Toast.LENGTH_LONG).show();
             }
         }
-    }
-
-    private void getCurrentLocation() {
-        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) 
-                != PackageManager.PERMISSION_GRANTED) {
-            return;
-        }
-        
-        fusedLocationClient.getLastLocation()
-                .addOnSuccessListener(this, location -> {
-                    if (location != null) {
-                        currentLocation = location;
-                        updateLocationsWithDistance();
-                    } else {
-                        Log.w(TAG, "getLastLocation returned null");
-                    }
-                })
-                .addOnFailureListener(e -> Log.e(TAG, "Error getting location", e));
     }
 
     private void updateLocationsWithDistance() {
